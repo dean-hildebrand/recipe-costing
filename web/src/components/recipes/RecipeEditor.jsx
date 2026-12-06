@@ -30,6 +30,19 @@ const toFormState = ({
   })),
 })
 
+// server only accepts unique ingredients
+const costsByKey = (sentLines, responseLines) => {
+  const costByIngredient = Object.fromEntries(
+    responseLines.map((line) => [line.ingredient_id, line.cost_cents]),
+  )
+  return Object.fromEntries(
+    sentLines.map((line) => [
+      line.key,
+      costByIngredient[Number(line.ingredient_id)],
+    ]),
+  )
+}
+
 const previewableLines = (lines) => {
   const newLines = lines.filter(
     (line) =>
@@ -79,6 +92,7 @@ const RecipeEditor = ({ recipeId, onBack }) => {
   const [recipeFormData, setRecipeFormData] = useState(EMPTY_FORM)
   const { name, servings, menu_price, notes, lines } = recipeFormData
   const [preview, setPreview] = useState(null)
+  const [lineCosts, setLineCosts] = useState({})
 
   useEffect(() => {
     const load = async () => {
@@ -107,6 +121,9 @@ const RecipeEditor = ({ recipeId, onBack }) => {
         const payload = toPayload(recipeFormData)
         const previewResult = await previewRecipe(payload)
         setPreview(previewResult)
+        const sentLines = previewableLines(recipeFormData.lines)
+        const resLines = previewResult.recipe_ingredients
+        setLineCosts(costsByKey(sentLines, resLines))
         setPreviewError({})
       } catch (error) {
         // 422s carry { field: [messages] }; network errors and 404s don't
@@ -211,7 +228,7 @@ const RecipeEditor = ({ recipeId, onBack }) => {
             </span>
           </p>
           <p>
-            Foodcost percentage:
+            Food cost percentage:
             <span className="totals-item">
               {preview.food_cost_percent
                 ? preview.food_cost_percent + "%"
@@ -302,6 +319,7 @@ const RecipeEditor = ({ recipeId, onBack }) => {
                     ),
                   )}
                 </select>
+                <p>Cost {formatCents(lineCosts[key]) ?? "–"}</p>
                 <button
                   className="danger"
                   type="button"
