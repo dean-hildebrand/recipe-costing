@@ -2,6 +2,8 @@ import { useState, useEffect } from "react"
 import { getRecipe, getIngredients, getUnits, previewRecipe } from "../../api"
 import { centsToEuros, formatCents, eurosToCents } from "../../format"
 
+const FOOD_COST_TARGET_PERCENTAGE = 30
+
 const EMPTY_FORM = {
   name: "",
   servings: "",
@@ -116,16 +118,19 @@ const RecipeEditor = ({ recipeId, onBack }) => {
 
   useEffect(() => {
     if (!recipe) return
+    const controller = new AbortController()
+
     const updatePreviewCosts = async () => {
       try {
         const payload = toPayload(recipeFormData)
-        const previewResult = await previewRecipe(payload)
+        const previewResult = await previewRecipe(payload, controller.signal)
         setPreview(previewResult)
         const sentLines = previewableLines(recipeFormData.lines)
         const resLines = previewResult.recipe_ingredients
         setLineCosts(costsByKey(sentLines, resLines))
         setPreviewError({})
       } catch (error) {
+        if (error.name === "AbortError") return
         // 422s carry { field: [messages] }; network errors and 404s don't
         setPreviewError(error.errors ?? { base: [error.message] })
       }
@@ -133,7 +138,10 @@ const RecipeEditor = ({ recipeId, onBack }) => {
     const timer = setTimeout(() => {
       updatePreviewCosts()
     }, 300)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
   }, [recipe, recipeFormData])
 
   const handleChange = (e) => {
@@ -194,6 +202,9 @@ const RecipeEditor = ({ recipeId, onBack }) => {
     }))
   }
 
+  const isOverFoodCostTarget =
+    Number(preview?.food_cost_percent) > FOOD_COST_TARGET_PERCENTAGE
+
   // Nested line errors come back as "recipe_ingredients" or
   // "recipe_ingredients.quantity"
   const lineErrors = Object.entries(previewError)
@@ -229,7 +240,11 @@ const RecipeEditor = ({ recipeId, onBack }) => {
           </p>
           <p>
             Food cost percentage:
-            <span className="totals-item">
+            <span
+              className={
+                isOverFoodCostTarget ? "totals-item over-target" : "totals-item"
+              }
+            >
               {preview.food_cost_percent
                 ? preview.food_cost_percent + "%"
                 : "-"}
@@ -242,6 +257,11 @@ const RecipeEditor = ({ recipeId, onBack }) => {
             </span>
           </p>
         </div>
+      )}
+      {isOverFoodCostTarget && (
+        <p className="over-target banner">
+          Your food cost percentage is above {FOOD_COST_TARGET_PERCENTAGE}%
+        </p>
       )}
       <form className="recipe">
         <div className="main-recipe">
@@ -290,6 +310,13 @@ const RecipeEditor = ({ recipeId, onBack }) => {
             .filter((line) => line._destroy != true)
             .map(({ key, ingredient_id, quantity, unit }) => (
               <div className="ingredient-row" key={key}>
+                <button
+                  className="danger"
+                  type="button"
+                  onClick={() => removeHandler(key)}
+                >
+                  x
+                </button>
                 <select
                   name="ingredient_id"
                   value={ingredient_id}
@@ -320,13 +347,6 @@ const RecipeEditor = ({ recipeId, onBack }) => {
                   )}
                 </select>
                 <p>Cost {formatCents(lineCosts[key]) ?? "–"}</p>
-                <button
-                  className="danger"
-                  type="button"
-                  onClick={() => removeHandler(key)}
-                >
-                  x
-                </button>
               </div>
             ))}
           <button className="add-line" type="button" onClick={handleAddLine}>

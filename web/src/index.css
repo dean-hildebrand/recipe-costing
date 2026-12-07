@@ -1,5 +1,5 @@
 :root {
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
+  --sans: system-ui, "Segoe UI", Roboto, sans-serif;
 
   --text: #475569;
   --text-h: #0f172a;
@@ -92,7 +92,10 @@ button {
   background: var(--accent);
   color: var(--on-accent);
   cursor: pointer;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    color 0.15s;
 }
 
 button:hover:not(:disabled) {
@@ -132,6 +135,10 @@ button.danger:hover:not(:disabled) {
   gap: 6px;
 }
 
+.over-target {
+  color: var(--danger);
+}
+
 .totals {
   display: flex;
   justify-content: space-around;
@@ -144,6 +151,11 @@ button.danger:hover:not(:disabled) {
   &.stale {
     opacity: 0.5;
   }
+}
+
+.over-target.banner {
+  display: flex;
+  justify-content: center;
 }
 
 /* Form */
@@ -185,12 +197,11 @@ form.recipe {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr) auto;
     gap: 8px;
-    align-items: stretch;
+    align-items: center;
   }
 
   .ingredient-row button.danger {
-    padding: 0 12px;
-    line-height: 1;
+    max-width: none;
   }
 
   button.add-line {
@@ -213,7 +224,7 @@ form label {
   color: var(--text-h);
 }
 
-form button[type='submit'] {
+form button[type="submit"] {
   align-self: flex-start;
   margin-top: 4px;
 }
@@ -253,11 +264,11 @@ select:focus {
 }
 
 .field-error,
-[role='alert'] {
+[role="alert"] {
   color: var(--danger);
 }
 
-[role='status'] {
+[role="status"] {
   color: var(--success);
 }
 
@@ -299,4 +310,3 @@ tbody tr:last-child td {
 tbody tr:hover td {
   background: var(--accent-bg);
 }
-
