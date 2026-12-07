@@ -2,6 +2,8 @@ import { useState, useEffect } from "react"
 import { getRecipe, getIngredients, getUnits, previewRecipe } from "../../api"
 import { centsToEuros, formatCents, eurosToCents } from "../../format"
 
+const FOOD_COST_TARGET_PERCENTAGE = 30
+
 const EMPTY_FORM = {
   name: "",
   servings: "",
@@ -194,6 +196,9 @@ const RecipeEditor = ({ recipeId, onBack }) => {
     }))
   }
 
+  const isOverFoodCostTarget =
+    Number(preview?.food_cost_percent) > FOOD_COST_TARGET_PERCENTAGE
+
   // Nested line errors come back as "recipe_ingredients" or
   // "recipe_ingredients.quantity"
   const lineErrors = Object.entries(previewError)
@@ -229,7 +234,11 @@ const RecipeEditor = ({ recipeId, onBack }) => {
           </p>
           <p>
             Food cost percentage:
-            <span className="totals-item">
+            <span
+              className={
+                isOverFoodCostTarget ? "totals-item over-target" : "totals-item"
+              }
+            >
               {preview.food_cost_percent
                 ? preview.food_cost_percent + "%"
                 : "-"}
@@ -242,6 +251,11 @@ const RecipeEditor = ({ recipeId, onBack }) => {
             </span>
           </p>
         </div>
+      )}
+      {isOverFoodCostTarget && (
+        <p className="over-target banner">
+          Your food cost percentage is above {FOOD_COST_TARGET_PERCENTAGE}%
+        </p>
       )}
       <form className="recipe">
         <div className="main-recipe">
@@ -290,6 +304,13 @@ const RecipeEditor = ({ recipeId, onBack }) => {
             .filter((line) => line._destroy != true)
             .map(({ key, ingredient_id, quantity, unit }) => (
               <div className="ingredient-row" key={key}>
+                <button
+                  className="danger"
+                  type="button"
+                  onClick={() => removeHandler(key)}
+                >
+                  x
+                </button>
                 <select
                   name="ingredient_id"
                   value={ingredient_id}
@@ -320,13 +341,6 @@ const RecipeEditor = ({ recipeId, onBack }) => {
                   )}
                 </select>
                 <p>Cost {formatCents(lineCosts[key]) ?? "–"}</p>
-                <button
-                  className="danger"
-                  type="button"
-                  onClick={() => removeHandler(key)}
-                >
-                  x
-                </button>
               </div>
             ))}
           <button className="add-line" type="button" onClick={handleAddLine}>
