@@ -121,9 +121,9 @@ beforeEach(() => {
 describe("food cost percentage", () => {
   it("shows warning text when food cost above 30%", async () => {
     render(<RecipeEditor recipeId={recipe.id} onBack={() => {}} />)
-    await screen.findByText("32.0")
+    await screen.findByText("32.0%")
 
-    expect(screen.queryByText(/above 30%/)).toBeInTheDocument()
+    expect(screen.getByText(/above 30%/)).toBeInTheDocument()
   })
 
   it("does not show the warning text when food cost is at or below 30%", async () => {

@@ -118,16 +118,19 @@ const RecipeEditor = ({ recipeId, onBack }) => {
 
   useEffect(() => {
     if (!recipe) return
+    const controller = new AbortController()
+
     const updatePreviewCosts = async () => {
       try {
         const payload = toPayload(recipeFormData)
-        const previewResult = await previewRecipe(payload)
+        const previewResult = await previewRecipe(payload, controller.signal)
         setPreview(previewResult)
         const sentLines = previewableLines(recipeFormData.lines)
         const resLines = previewResult.recipe_ingredients
         setLineCosts(costsByKey(sentLines, resLines))
         setPreviewError({})
       } catch (error) {
+        if (error.name === "AbortError") return
         // 422s carry { field: [messages] }; network errors and 404s don't
         setPreviewError(error.errors ?? { base: [error.message] })
       }
@@ -135,7 +138,10 @@ const RecipeEditor = ({ recipeId, onBack }) => {
     const timer = setTimeout(() => {
       updatePreviewCosts()
     }, 300)
-    return () => clearTimeout(timer)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
   }, [recipe, recipeFormData])
 
   const handleChange = (e) => {

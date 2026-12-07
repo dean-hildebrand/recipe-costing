@@ -1,10 +1,11 @@
 const BASE = '/api/v1'
 
-async function request(path, { method = 'GET', body } = {}) {
+async function request(path, { method = 'GET', body, signal } = {}) {
   const res = await fetch(BASE + path, {
     method,
     headers: body ? { 'Content-Type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
+    signal,
   })
 
   // DELETE returns 204 No Content. There's no body, and res.json() would throw
@@ -36,8 +37,8 @@ export const getUnits = () => request('/units')
 // Recipe endpoints
 export const getRecipes = () => request('/recipes')
 export const getRecipe = (id) => request(`/recipes/${id}`)
-export const previewRecipe = (recipe) =>
-  request('/recipes/preview', { method: 'POST', body: recipe })
+export const previewRecipe = (recipe, signal) =>
+  request('/recipes/preview', { method: 'POST', body: recipe, signal })
 export const updateRecipe = (id, recipe) =>
   request(`/recipes/${id}`, { method: 'PATCH', body: recipe })
 
