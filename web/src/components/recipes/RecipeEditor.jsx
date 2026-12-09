@@ -315,9 +315,10 @@ const RecipeEditor = ({ recipeId, onBack }) => {
                   type="button"
                   onClick={() => removeHandler(key)}
                 >
-                  x
+                  Remove {getIngredient(ingredient_id, ingredients)?.name}
                 </button>
                 <select
+                  aria-label="ingredient-select"
                   name="ingredient_id"
                   value={ingredient_id}
                   onChange={(e) => handleLineChange(key, e)}
@@ -330,11 +331,13 @@ const RecipeEditor = ({ recipeId, onBack }) => {
                   ))}
                 </select>
                 <input
+                  aria-label="ingredient-quantity"
                   name="quantity"
                   value={quantity}
                   onChange={(e) => handleLineChange(key, e)}
                 />
                 <select
+                  aria-label="unit-select"
                   name="unit"
                   value={unit}
                   onChange={(e) => handleLineChange(key, e)}
