@@ -5,7 +5,18 @@ services:
     environment:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
-    ports: ["127.0.0.1:5432:5432"]
     volumes: [postgres_data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres"]
+      interval: 2s
+  api:
+    build: ./api
+    ports: ["3000:80"]
+    environment:
+      RAILS_MASTER_KEY: ${RAILS_MASTER_KEY}
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/recipe_api_production
+    depends_on:
+      postgres: { condition: service_healthy }
 volumes:
   postgres_data:
+  

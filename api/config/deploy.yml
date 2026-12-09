@@ -40,12 +40,10 @@ registry:
 env:
   secret:
     - RAILS_MASTER_KEY
+    - DATABASE_URL
   # clear:
   #   # Set number of cores available to the application on each server (default: 1).
   #   WEB_CONCURRENCY: auto
-
-  #   # Match this to any external database server to configure Active Record correctly
-  #   DB_HOST: 192.168.0.2
 
   #   # Log everything from Rails
   #   RAILS_LOG_LEVEL: debug
