@@ -214,4 +214,157 @@ describe("saving recipe", () => {
     expect(cheese).toMatchObject({ quantity: "200", unit: "kg" })
     expect(cheese).not.toHaveProperty("id")
   })
+
+  it("saving twice doesn't re-create new lines", async () => {
+    // What the server returns after the first save: onion gone, Cheese saved
+    // with a server-assigned line id.
+    const savedRecipe = {
+      ...recipe,
+      recipe_ingredients: [
+        ...recipe.recipe_ingredients.filter((line) => line.id !== 18),
+        {
+          id: 21,
+          ingredient_id: 30,
+          ingredient: { id: 30, name: "Cheese", purchase_unit: "kg" },
+          quantity: "200.0",
+          unit: "kg",
+          cost_cents: 189,
+        },
+      ],
+    }
+    updateRecipe.mockResolvedValueOnce(savedRecipe)
+
+    const user = userEvent.setup()
+    render(<RecipeEditor recipeId={recipe.id} onBack={() => {}} />)
+    await screen.findByDisplayValue(recipe.name)
+
+    await user.click(
+      screen.getByRole("button", { name: "Remove Yellow onion" }),
+    )
+    await user.click(screen.getByRole("button", { name: /Add Ingredient/i }))
+    await user.selectOptions(
+      screen.getAllByRole("combobox", { name: "ingredient-select" }).at(-1),
+      "Cheese",
+    )
+    await user.type(
+      screen.getAllByRole("textbox", { name: "ingredient-quantity" }).at(-1),
+      "200",
+    )
+
+    await user.click(screen.getByRole("button", { name: /save/i }))
+    // the success message only appears once the first PATCH has resolved
+    await screen.findByRole("status")
+    await user.click(screen.getByRole("button", { name: /save/i }))
+
+    expect(updateRecipe).toHaveBeenCalledTimes(2)
+    const lines = updateRecipe.mock.calls[1][1].recipe_ingredients_attributes
+
+    // Cheese now carries the id the server gave it, so it's updated, not re-created
+    const cheese = lines.find((line) => line.ingredient_id === 30)
+    expect(cheese).toMatchObject({ id: 21 })
+
+    // the onion's _destroy was applied by the first save; don't send it again
+    expect(lines.some((line) => line._destroy)).toBe(false)
+    expect(lines).toHaveLength(4)
+  })
+})
+
+describe("save errors", () => {
+  // Same shape api.js throws for a non-2xx response
+  const apiError = (status, errors) =>
+    Object.assign(new Error(`Request failed: ${status}`), { status, errors })
+
+  const renderEditor = async () => {
+    const user = userEvent.setup()
+    render(<RecipeEditor recipeId={recipe.id} onBack={() => {}} />)
+    await screen.findByDisplayValue(recipe.name)
+    return user
+  }
+
+  it("shows the server's name error after a failed save", async () => {
+    updateRecipe.mockRejectedValueOnce(
+      apiError(422, { name: ["has already been taken"] }),
+    )
+    const user = await renderEditor()
+
+    await user.click(screen.getByRole("button", { name: /save/i }))
+
+    expect(
+      await screen.findByText(/has already been taken/),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
+
+  it("shows line errors from a failed save", async () => {
+    // Preview skips incomplete lines, so only a save can produce this error
+    updateRecipe.mockRejectedValueOnce(
+      apiError(422, { "recipe_ingredients[4].quantity": ["is not a number"] }),
+    )
+    const user = await renderEditor()
+
+    await user.click(screen.getByRole("button", { name: /save/i }))
+
+    expect(await screen.findByText(/is not a number/)).toBeInTheDocument()
+  })
+
+  it("shows a general error when the request itself fails", async () => {
+    // fetch throws a TypeError with no .errors when the network is down
+    updateRecipe.mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    const user = await renderEditor()
+
+    await user.click(screen.getByRole("button", { name: /save/i }))
+
+    expect(await screen.findByText(/Failed to fetch/)).toBeInTheDocument()
+  })
+
+  it("keeps the user's edits and re-enables Save after a failed save", async () => {
+    updateRecipe.mockRejectedValueOnce(
+      apiError(422, { name: ["has already been taken"] }),
+    )
+    const user = await renderEditor()
+
+    const nameInput = screen.getByRole("textbox", { name: /recipe name/i })
+    await user.clear(nameInput)
+    await user.type(nameInput, "Beef Stew")
+    await user.click(screen.getByRole("button", { name: /save/i }))
+    await screen.findByText(/has already been taken/)
+
+    expect(nameInput).toHaveValue("Beef Stew")
+    expect(screen.getByRole("button", { name: /save/i })).toBeEnabled()
+  })
+
+  it("clears a save error once the user edits the form", async () => {
+    updateRecipe.mockRejectedValueOnce(
+      apiError(422, { name: ["has already been taken"] }),
+    )
+    const user = await renderEditor()
+
+    await user.click(screen.getByRole("button", { name: /save/i }))
+    await screen.findByText(/has already been taken/)
+
+    await user.type(
+      screen.getByRole("textbox", { name: /recipe name/i }),
+      " II",
+    )
+
+    expect(screen.queryByText(/has already been taken/)).not.toBeInTheDocument()
+  })
+})
+
+describe("save success message", () => {
+  it("stays after the save and clears once the user edits the form", async () => {
+    const user = userEvent.setup()
+    render(<RecipeEditor recipeId={recipe.id} onBack={() => {}} />)
+    await screen.findByDisplayValue(recipe.name)
+
+    await user.click(screen.getByRole("button", { name: /save/i }))
+    // still there after the save has reset the form state
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Recipe Updated!",
+    )
+
+    await user.click(screen.getByRole("button", { name: /Add Ingredient/i }))
+
+    expect(screen.queryByRole("status")).not.toBeInTheDocument()
+  })
 })

@@ -90,6 +90,14 @@ const toPayload = ({ lines, menu_price, ...rest }, toLineAttributes) => ({
   recipe_ingredients_attributes: toLineAttributes(lines),
 })
 
+// Line errors are keyed "recipe_ingredients" (a whole-recipe rule, like a
+// repeated ingredient) or "recipe_ingredients[1].quantity" (one line, indexed by
+// its position in the submitted recipe_ingredients_attributes array).
+const lineMessages = (errors) =>
+  Object.entries(errors)
+    .filter(([field]) => field.startsWith("recipe_ingredients"))
+    .flatMap(([, messages]) => messages)
+
 const getIngredient = (ingredientId, ingredients) => {
   if (!ingredientId) return null
   const ingredient = ingredients.find(
@@ -178,8 +186,9 @@ const RecipeEditor = ({ recipeId, onBack }) => {
     try {
       const payload = toPayload(recipeFormData, saveLines)
       const result = await updateRecipe(recipe.id, payload)
+      setRecipe(result)
+      setRecipeFormData(toFormState(result))
       setRecipeUpdateSuccessMessage("Recipe Updated!")
-      return result
     } catch (error) {
       setRecipeSaveErrors(error.errors ?? { base: [error.message] })
     } finally {
@@ -187,9 +196,16 @@ const RecipeEditor = ({ recipeId, onBack }) => {
     }
   }
 
+  // Every user edit goes through here. Clear messages/errors on edit
+  const editForm = (update) => {
+    setRecipeSaveErrors({})
+    setRecipeUpdateSuccessMessage(null)
+    setRecipeFormData(update)
+  }
+
   const handleChange = (e) => {
     const { name, value } = e.target
-    setRecipeFormData((prev) => ({
+    editForm((prev) => ({
       ...prev,
       [name]: value,
     }))
@@ -200,7 +216,7 @@ const RecipeEditor = ({ recipeId, onBack }) => {
     const newIngredient =
       name === "ingredient_id" ? getIngredient(value, ingredients) : null
 
-    setRecipeFormData((prev) => ({
+    editForm((prev) => ({
       ...prev,
       lines: prev.lines.map((line) =>
         line.key === key
@@ -217,7 +233,7 @@ const RecipeEditor = ({ recipeId, onBack }) => {
   }
 
   const removeHandler = (key) => {
-    setRecipeFormData((prev) => ({
+    editForm((prev) => ({
       ...prev,
       lines: prev.lines.flatMap((line) => {
         if (key === line.key) {
@@ -239,7 +255,7 @@ const RecipeEditor = ({ recipeId, onBack }) => {
       quantity: "",
       unit: "",
     }
-    setRecipeFormData((prev) => ({
+    editForm((prev) => ({
       ...prev,
       lines: [...prev.lines, newLine],
     }))
@@ -248,11 +264,14 @@ const RecipeEditor = ({ recipeId, onBack }) => {
   const isOverFoodCostTarget =
     Number(preview?.food_cost_percent) > FOOD_COST_TARGET_PERCENTAGE
 
-  // Nested line errors come back as "recipe_ingredients" or
-  // "recipe_ingredients.quantity"
-  const lineErrors = Object.entries(previewError)
-    .filter(([field]) => field.startsWith("recipe_ingredients"))
-    .flatMap(([, messages]) => messages)
+  // Save errors can mention lines preview never sends (incomplete ones), so
+  // show both. The Set drops a message that both requests reported.
+  const lineErrors = [
+    ...new Set([
+      ...lineMessages(previewError),
+      ...lineMessages(recipeSaveErrors),
+    ]),
+  ]
   const hasPreviewError = Object.keys(previewError).length > 0
 
   if (error) return <p>Couldn't load recipe: {error.message}</p>
@@ -265,6 +284,11 @@ const RecipeEditor = ({ recipeId, onBack }) => {
       )}
       <button onClick={onBack}>Back</button>
       <h2>{recipe.name}</h2>
+      {recipeSaveErrors.name && (
+        <p className="field-error">
+          Something went wrong: {recipeSaveErrors.name.join(", ")}
+        </p>
+      )}
       {previewError.base && (
         <p className="field-error">
           Couldn't update costs: {previewError.base.join(", ")}
@@ -311,7 +335,14 @@ const RecipeEditor = ({ recipeId, onBack }) => {
       )}
       <form className="recipe" onSubmit={handleRecipeSubmit}>
         <div className="main-recipe">
-          <button type="submit">Save Recipe</button>
+          <button type="submit" disabled={recipeSubmitting}>
+            Save Recipe
+          </button>
+          {recipeSaveErrors.base && (
+            <p className="field-error">
+              Something went wrong: {recipeSaveErrors.base.join(", ")}
+            </p>
+          )}
           <label>
             Recipe Name:
             <input name="name" value={name} onChange={handleChange} />
