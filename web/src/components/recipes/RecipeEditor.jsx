@@ -1,5 +1,11 @@
 import { useState, useEffect } from "react"
-import { getRecipe, getIngredients, getUnits, previewRecipe } from "../../api"
+import {
+  getRecipe,
+  getIngredients,
+  getUnits,
+  previewRecipe,
+  updateRecipe,
+} from "../../api"
 import { centsToEuros, formatCents, eurosToCents } from "../../format"
 
 const FOOD_COST_TARGET_PERCENTAGE = 30
@@ -56,16 +62,32 @@ const previewableLines = (lines) => {
   return newLines
 }
 
-const toPayload = ({ lines, menu_price, ...rest }) => ({
+const previewLines = (lines) =>
+  previewableLines(lines).map(({ ingredient_id, quantity, unit }) => ({
+    ingredient_id,
+    quantity,
+    unit,
+  }))
+
+const saveLines = (lines) =>
+  lines.map((line) => {
+    const { id, ingredient_id, quantity, unit, _destroy } = line
+    if (_destroy) {
+      return { id: id, _destroy: _destroy }
+    } else {
+      return {
+        ...(id && { id }),
+        ingredient_id,
+        quantity,
+        unit,
+      }
+    }
+  })
+
+const toPayload = ({ lines, menu_price, ...rest }, toLineAttributes) => ({
   ...rest,
   menu_price_cents: eurosToCents(menu_price),
-  recipe_ingredients_attributes: previewableLines(lines).map(
-    ({ ingredient_id, quantity, unit }) => ({
-      ingredient_id,
-      quantity,
-      unit,
-    }),
-  ),
+  recipe_ingredients_attributes: toLineAttributes(lines),
 })
 
 const getIngredient = (ingredientId, ingredients) => {
@@ -95,6 +117,10 @@ const RecipeEditor = ({ recipeId, onBack }) => {
   const { name, servings, menu_price, notes, lines } = recipeFormData
   const [preview, setPreview] = useState(null)
   const [lineCosts, setLineCosts] = useState({})
+  const [recipeSaveErrors, setRecipeSaveErrors] = useState({})
+  const [recipeSubmitting, setRecipeSubmitting] = useState(false)
+  const [recipeUpdateSuccessMessage, setRecipeUpdateSuccessMessage] =
+    useState(null)
 
   useEffect(() => {
     const load = async () => {
@@ -122,7 +148,7 @@ const RecipeEditor = ({ recipeId, onBack }) => {
 
     const updatePreviewCosts = async () => {
       try {
-        const payload = toPayload(recipeFormData)
+        const payload = toPayload(recipeFormData, previewLines)
         const previewResult = await previewRecipe(payload, controller.signal)
         setPreview(previewResult)
         const sentLines = previewableLines(recipeFormData.lines)
@@ -143,6 +169,23 @@ const RecipeEditor = ({ recipeId, onBack }) => {
       controller.abort()
     }
   }, [recipe, recipeFormData])
+
+  const handleRecipeSubmit = async (e) => {
+    e.preventDefault()
+    setRecipeSubmitting(true)
+    setRecipeSaveErrors({})
+    setRecipeUpdateSuccessMessage(null)
+    try {
+      const payload = toPayload(recipeFormData, saveLines)
+      const result = await updateRecipe(recipe.id, payload)
+      setRecipeUpdateSuccessMessage("Recipe Updated!")
+      return result
+    } catch (error) {
+      setRecipeSaveErrors(error.errors ?? { base: [error.message] })
+    } finally {
+      setRecipeSubmitting(false)
+    }
+  }
 
   const handleChange = (e) => {
     const { name, value } = e.target
@@ -217,6 +260,9 @@ const RecipeEditor = ({ recipeId, onBack }) => {
 
   return (
     <>
+      {recipeUpdateSuccessMessage && (
+        <p role="status">{recipeUpdateSuccessMessage}</p>
+      )}
       <button onClick={onBack}>Back</button>
       <h2>{recipe.name}</h2>
       {previewError.base && (
@@ -263,8 +309,9 @@ const RecipeEditor = ({ recipeId, onBack }) => {
           Your food cost percentage is above {FOOD_COST_TARGET_PERCENTAGE}%
         </p>
       )}
-      <form className="recipe">
+      <form className="recipe" onSubmit={handleRecipeSubmit}>
         <div className="main-recipe">
+          <button type="submit">Save Recipe</button>
           <label>
             Recipe Name:
             <input name="name" value={name} onChange={handleChange} />
