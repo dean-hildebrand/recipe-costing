@@ -72,6 +72,17 @@ Every error uses one shape:
 
 Line errors are keyed by the line's position in the submitted array (`index_errors: :nested_attributes_order`), so the form can show each error next to the right row.
 
+### `GET /api/v1/ingredients`
+
+```json
+[
+  { "id": 9,  "name": "Arborio rice", "purchase_quantity": "1.0", "purchase_unit": "kg", "purchase_price_cents": 390, "yield_percent": "100.0", "recipes_count": 1 },
+  { "id": 20, "name": "Sea salt",     "purchase_quantity": "1.0", "purchase_unit": "kg", "purchase_price_cents": 120, "yield_percent": "100.0", "recipes_count": 6 }
+]
+```
+
+`recipes_count` is the number of recipes that use the ingredient, and `0` when none do. The list gets every count from one grouped query. `show`, `POST` and `PATCH` return the same shape, so the table row can update from the response.
+
 ### `GET /api/v1/recipes/:id`
 
 ```
