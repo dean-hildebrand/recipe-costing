@@ -1,4 +1,4 @@
-import { formatCents } from "../../format"
+import { formatCents, formatRecipeCount } from "../../format"
 import IngredientActions from "./IngredientActions"
 
 const IngredientTableRow = ({
@@ -10,7 +10,12 @@ const IngredientTableRow = ({
   return (
     <>
       <tr>
-        <td>{ingredient.name}</td>
+        <td>
+          {ingredient.name}
+          <small className="recipes-count">
+            {formatRecipeCount(ingredient.recipes_count)}
+          </small>
+        </td>
         <td>{ingredient.purchase_quantity}</td>
         <td>{ingredient.purchase_unit}</td>
         <td>{formatCents(ingredient.purchase_price_cents)}</td>

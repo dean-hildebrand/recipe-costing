@@ -6,6 +6,7 @@ RSpec.describe "Api::V1::Ingredients", type: :request do
   let(:json) { JSON.parse(response.body) }
   let(:rice) { ingredients(:arborio_rice) } # used by the risotto fixture
   let(:salt) { ingredients(:sea_salt) }     # not used by any recipe
+  let(:butter) { ingredients(:butter) }     # used by two recipes
 
   let(:valid_attributes) do
     {
@@ -29,7 +30,7 @@ RSpec.describe "Api::V1::Ingredients", type: :request do
       get api_v1_ingredients_path
 
       parmesan = json.find { _1["name"] == "Parmigiano Reggiano" }
-      expect(parmesan.keys).to match_array(%w[id name purchase_quantity purchase_unit purchase_price_cents yield_percent])
+      expect(parmesan.keys).to match_array(%w[id name purchase_quantity purchase_unit purchase_price_cents yield_percent recipes_count])
       expect(parmesan).to include(
         "purchase_quantity" => "1.0",
         "purchase_unit" => "kg",
@@ -47,6 +48,32 @@ RSpec.describe "Api::V1::Ingredients", type: :request do
       expect(response).to have_http_status(:ok)
       expect(json).to eq([])
     end
+
+    it "returns the number of recipes that use each ingredient, 0 when unused" do
+      get api_v1_ingredients_path
+
+      counts = json.to_h { [ _1["id"], _1["recipes_count"] ] }
+      expect(counts).to include(butter.id => 2, rice.id => 1, salt.id => 0)
+    end
+
+    it "lowers the count when a recipe is deleted" do
+      butter.recipes.first.destroy!
+
+      get api_v1_ingredients_path
+
+      expect(json.find { _1["id"] == butter.id }["recipes_count"]).to eq(1)
+    end
+
+    it "counts with one query, however many ingredients there are" do
+      queries = []
+      counter = ->(*, payload) { queries << payload[:sql] unless payload[:name] == "SCHEMA" }
+
+      ActiveSupport::Notifications.subscribed(counter, "sql.active_record") do
+        get api_v1_ingredients_path
+      end
+
+      expect(queries.count { _1.include?("recipe_ingredients") }).to eq(1)
+    end
   end
 
   describe "GET /api/v1/ingredients/:id" do
@@ -55,6 +82,12 @@ RSpec.describe "Api::V1::Ingredients", type: :request do
 
       expect(response).to have_http_status(:ok)
       expect(json).to include("id" => rice.id, "name" => "Arborio rice")
+    end
+
+    it "includes the recipe count" do
+      get api_v1_ingredient_path(butter)
+
+      expect(json["recipes_count"]).to eq(2)
     end
 
     it "returns 404 in the error format for an unknown id" do
@@ -76,7 +109,8 @@ RSpec.describe "Api::V1::Ingredients", type: :request do
         "name" => "Shallots",
         "purchase_quantity" => "2.5",
         "purchase_price_cents" => 625,
-        "yield_percent" => "88.0"
+        "yield_percent" => "88.0",
+        "recipes_count" => 0
       )
     end
 
@@ -119,6 +153,13 @@ RSpec.describe "Api::V1::Ingredients", type: :request do
       expect(response).to have_http_status(:ok)
       expect(json["purchase_price_cents"]).to eq(420)
       expect(rice.reload.purchase_price_cents).to eq(420)
+    end
+
+    it "includes the recipe count, so the table row can refresh from the response" do
+      patch api_v1_ingredient_path(butter), params: { ingredient: { purchase_price_cents: 900 } }, as: :json
+
+      expect(response).to have_http_status(:ok)
+      expect(json["recipes_count"]).to eq(2)
     end
 
     it "returns 422 and leaves the record unchanged when invalid" do

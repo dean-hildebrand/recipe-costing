@@ -26,3 +26,10 @@ export const eurosToCents = (price) => {
 
   return Number(euros) * 100 + Number(paddedCents)
 }
+
+export const formatRecipeCount = (count) => {
+  if (count == null) return null
+  if (count === 0) return "No recipes use this yet"
+  if (count === 1) return "Used in 1 recipe"
+  return `Used in ${count} recipes`
+}
