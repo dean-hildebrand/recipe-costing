@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest'
-import { eurosToCents, formatCents, centsToEuros } from '../format'
+import {
+  eurosToCents,
+  formatCents,
+  centsToEuros,
+  formatRecipeCount,
+} from '../format'
 
 describe('eurosToCents', () => {
   it.each([
@@ -36,6 +41,19 @@ describe('centsToEuros', () => {
       expect(eurosToCents(formValue)).toBe(cents)
     },
   )
+})
+
+describe('formatRecipeCount', () => {
+  it.each([
+    [0, 'No recipes use this yet'],
+    [1, 'Used in 1 recipe'],
+    [2, 'Used in 2 recipes'],
+    [12, 'Used in 12 recipes'],
+    [undefined, null],
+    [null, null],
+  ])('%j -> %j', (input, expected) => {
+    expect(formatRecipeCount(input)).toBe(expected)
+  })
 })
 
 describe('formatCents', () => {
