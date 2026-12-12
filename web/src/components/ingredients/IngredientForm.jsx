@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react"
 import { createIngredient, updateIngredient } from "../../api"
-import { eurosToCents, centsToEuros } from "../../format"
+import { eurosToCents, centsToEuros, formatRecipeCount } from "../../format"
 
 const EMPTY_FORM = {
   name: "",
@@ -29,6 +29,15 @@ const toPayload = ({ purchase_price, ...rest }) => ({
   purchase_price_cents: eurosToCents(purchase_price),
 })
 
+const needsRenameConfirmation = (formData, ingredientToEdit) => {
+  if (!ingredientToEdit) return false
+
+  return (
+    formData.name.trim() !== ingredientToEdit.name.trim() &&
+    ingredientToEdit.recipes_count > 0
+  )
+}
+
 const IngredientForm = ({
   onSaved,
   ingredientToEdit,
@@ -41,6 +50,7 @@ const IngredientForm = ({
   )
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
+  const [confirmingRename, setConfirmingRename] = useState(false)
 
   useEffect(() => {
     if (!successMessage) return
@@ -50,11 +60,12 @@ const IngredientForm = ({
 
   const handleChange = (e) => {
     const { name, value } = e.target
+    if (name === "name") setConfirmingRename(false)
     setFormData((prev) => ({ ...prev, [name]: value }))
   }
 
-  const handleSubmit = async (e) => {
-    e.preventDefault()
+  const save = async () => {
+    setConfirmingRename(false)
     setSubmitting(true)
     setErrors({})
     setSuccessMessage(null)
@@ -75,6 +86,15 @@ const IngredientForm = ({
     } finally {
       setSubmitting(false)
     }
+  }
+
+  const handleSubmit = (e) => {
+    e.preventDefault()
+    if (needsRenameConfirmation(formData, ingredientToEdit)) {
+      setConfirmingRename(true)
+      return
+    }
+    save()
   }
 
   return (
@@ -137,9 +157,24 @@ const IngredientForm = ({
         {errors.yield_percent && (
           <p className="field-error">{errors.yield_percent.join(", ")}</p>
         )}
-        <button type="submit" disabled={submitting}>
+        <button type="submit" disabled={submitting || confirmingRename}>
           {ingredientToEdit ? "Update Ingredient" : "Add Ingredient"}
         </button>
+        {confirmingRename && (
+          <div role="alertdialog">
+            <p>
+              Are you sure you want to rename {ingredientToEdit.name} to{" "}
+              {formData.name.trim()}?{" "}
+              {formatRecipeCount(ingredientToEdit.recipes_count)}
+            </p>
+            <button type="button" onClick={save}>
+              Rename
+            </button>
+            <button type="button" onClick={() => setConfirmingRename(false)}>
+              Cancel
+            </button>
+          </div>
+        )}
         {errors.base && <p className="field-error">{errors.base.join(", ")}</p>}
         {successMessage && <p role="status">{successMessage}</p>}
       </form>
