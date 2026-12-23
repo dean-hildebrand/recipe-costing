@@ -157,9 +157,47 @@ This comes straight from `Units::DIMENSIONS`, so the unit list only exists in Ru
 
 ## Decisions & trade-offs
 
-### Money and quantities
-- **Money is stored as integer cents and quantities as `decimal`.** Floats never touch the cost path, so cost totals don't drift through rounding errors.
+### Decimal vs float for money
+
+**Problem:** floats can't store most decimals exactly. `(1.005 * 100).round` is `100` in Ruby, not `101`, and `Math.round(parseFloat("1.005") * 100)` gets it wrong the same way in JS.
+
+**Chosen:** money is integer cents, and quantities and yields are `decimal` (so `BigDecimal` in Ruby). Nothing in the cost path uses floats, and the client converts euros to cents by splitting the string.
+
+**Why:** integer cents alone aren't enough, because costing divides. €1.20 of salt at 90% yield works out to 0.1333…¢ per gram, and that gets multiplied and summed across lines. So it stays `BigDecimal` all the way through, and rounds to whole cents once, at the end.
+
+### Ingredient yield
 - **Ingredients have a `yield_percent`** to account for trim loss (a kilo of onions gives about 900 g usable). Cost is calculated on the usable amount, not the purchased amount.
+
+### Computing cost on read vs caching it
+
+**Problem:** recipe costs depend on ingredient prices that change. Either compute costs every time they're read, or store them and keep them up to date.
+
+**Chosen:** compute on read. `GET /recipes` takes 3 queries however many recipes there are (thanks to `includes`), then does the maths in Ruby.
+
+**Why:** costs are never stale and writes stay simple. A cached `cost_cents` would need recalculating whenever a price, quantity, unit, yield, line or servings count changes, and missing one of those means silently wrong numbers. `/preview` has to compute on read anyway, since its recipe isn't saved.
+
+| Recipes | `GET /recipes` | of which ActiveRecord |
+|---|---|---|
+| 6 | 4 ms | 1.7 ms |
+| 500 | 95 ms | 15 ms |
+
+Middle of 5 runs, from the Rails log, in development mode. It's still 3 queries at 500 recipes, so no N+1. About 80 ms of the 95 is Ruby (the cost maths and building the JSON), roughly 0.2 ms per recipe. That's fine for a kitchen with a few hundred dishes. I'd paginate the list before caching anything, and only cache once a single page got slow, probably in the thousands of recipes.
+
+### Where unit conversion lives
+
+**Problem:** recipes use g while ingredients are bought in kg, so something has to convert. That could be the database, the Rails models or the React app.
+
+**Chosen:** the model. `lib/units.rb` holds each unit's dimension and factor, and `Units.to_base_unit` converts to g, ml or each.
+
+**Why:** it's plain Ruby, easy to test, and works on unsaved records, which `/preview` needs. Doing it in SQL would make the formula harder to test and couldn't cost an unsaved recipe. Doing it in JS would mean two copies of the maths. There's still some deliberate duplication: the unit list also lives in DB check constraints, so bad data can't sneak in, and the "unit must match the ingredient" rule runs in both the dropdown (for the user's sake) and the model (the one that counts). The frontend gets the units from `GET /units` and never sees a conversion factor.
+
+### Recipe lines reference the live ingredient
+
+**Problem:** a recipe line could point at the ingredient, or keep its own copy of the name and price.
+
+**Chosen:** point at it (`ingredient_id`).
+
+**Why:** the point of the app is "what does this dish cost *today*". Butter goes up, every butter recipe updates. A copy would go stale. The downside is that changes to an ingredient show up in every recipe, so there are guards for that: renames ask for confirmation ("used in N recipes"), changing kg → each is blocked while a recipe uses the ingredient, and deleting a used ingredient is restricted. If historical costs are ever needed, a price history table beats copying data onto every line.
 
 ### Integrity in the database, not just the models
 - **Every rule that can be expressed as a constraint is one.** That covers `NOT NULL`, positive quantities, a 1 to 100 yield range, allowed units, and unique names using `citext` so "Garlic" and "garlic" can't both exist. Model validations give friendly error messages, and the database guarantees the rules even for `insert_all`, the console and raw SQL.
