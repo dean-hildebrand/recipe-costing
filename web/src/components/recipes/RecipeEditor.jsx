@@ -384,52 +384,67 @@ const RecipeEditor = ({ recipeId, onBack }) => {
               {message}
             </p>
           ))}
-          {lines
-            .filter((line) => line._destroy != true)
-            .map(({ key, ingredient_id, quantity, unit }) => (
-              <div className="ingredient-row" key={key}>
-                <button
-                  className="danger"
-                  type="button"
-                  onClick={() => removeHandler(key)}
-                >
-                  Remove {getIngredient(ingredient_id, ingredients)?.name}
-                </button>
-                <select
-                  aria-label="ingredient-select"
-                  name="ingredient_id"
-                  value={ingredient_id}
-                  onChange={(e) => handleLineChange(key, e)}
-                >
-                  <option value="">Choose ingredient...</option>
-                  {ingredients.map((i) => (
-                    <option key={i.id} value={i.id}>
-                      {i.name}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  aria-label="ingredient-quantity"
-                  name="quantity"
-                  value={quantity}
-                  onChange={(e) => handleLineChange(key, e)}
-                />
-                <select
-                  aria-label="unit-select"
-                  name="unit"
-                  value={unit}
-                  onChange={(e) => handleLineChange(key, e)}
-                >
-                  <option value="">Choose unit...</option>
-                  {compatibleUnits(ingredient_id, ingredients, units).map(
-                    (u) => (
-                      <option key={u}>{u}</option>
-                    ),
-                  )}
-                </select>
-                <p>Cost {formatCents(lineCosts[key]) ?? "–"}</p>
-              </div>
-            ))}
+          <div className="ingredient-lines">
+            <div
+              className="ingredient-row ingredient-header"
+              aria-hidden="true"
+            >
+              <span />
+              <span>Ingredient</span>
+              <span>Qty</span>
+              <span>Unit</span>
+              <span className="line-cost">Cost</span>
+            </div>
+            {lines
+              .filter((line) => line._destroy != true)
+              .map(({ key, ingredient_id, quantity, unit }) => (
+                <div className="ingredient-row" key={key}>
+                  <button
+                    className="danger"
+                    type="button"
+                    aria-label={`Remove ${getIngredient(ingredient_id, ingredients)?.name ?? "ingredient"}`}
+                    onClick={() => removeHandler(key)}
+                  >
+                    Remove
+                  </button>
+                  <select
+                    aria-label="ingredient-select"
+                    name="ingredient_id"
+                    value={ingredient_id}
+                    onChange={(e) => handleLineChange(key, e)}
+                  >
+                    <option value="">Choose ingredient...</option>
+                    {ingredients.map((i) => (
+                      <option key={i.id} value={i.id}>
+                        {i.name}
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    aria-label="ingredient-quantity"
+                    name="quantity"
+                    value={quantity}
+                    onChange={(e) => handleLineChange(key, e)}
+                  />
+                  <select
+                    aria-label="unit-select"
+                    name="unit"
+                    value={unit}
+                    onChange={(e) => handleLineChange(key, e)}
+                  >
+                    <option value="">Unit</option>
+                    {compatibleUnits(ingredient_id, ingredients, units).map(
+                      (u) => (
+                        <option key={u}>{u}</option>
+                      ),
+                    )}
+                  </select>
+                  <span className="line-cost">
+                    {formatCents(lineCosts[key]) ?? "–"}
+                  </span>
+                </div>
+              ))}
+          </div>
           <button className="add-line" type="button" onClick={handleAddLine}>
             Add Ingredient
           </button>
