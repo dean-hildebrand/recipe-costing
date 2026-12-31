@@ -151,8 +151,8 @@ This comes straight from `Units::DIMENSIONS`, so the unit list only exists in Ru
 
 ### Why these wire formats
 
-- **Integer cents, not `7.61` or `"7.61"`.** JSON numbers become IEEE doubles in JavaScript, and 7.61 can't be represented exactly as a double. Any arithmetic on it in the browser (summing lines, for example) can drift. A string like `"7.61"` avoids that, but the client then has to parse it before it can do anything with it, and the server ends up choosing the display format. Integer cents are exact in both languages, and the client formats them with `Intl.NumberFormat` in the user's locale.
-- **Decimals stay strings.** That's Rails' default for `BigDecimal`, and it keeps full precision across the wire. The client only needs these values to fill form inputs, which hold strings anyway, and to display them. It never does cost maths with them, because `/preview` does that on the server. Converting them to JSON numbers would send exact values through a float on both ends for no benefit.
+- **Integer cents, not `7.61` or `"7.61"`.** JavaScript can't store most decimals exactly, so adding up prices like 7.61 in the browser can introduce tiny errors. Sending `"7.61"` as text avoids that, but the client has to convert it before doing any maths. Whole numbers don't have either problem, so the API sends `761` and the client formats it as a price for the user's locale.
+- **Decimals stay strings.** Quantities and yields are sent as text so they keep their exact value. The client only displays them or puts them in form fields, and the server does all the cost calculations, so there's no need to turn them into numbers.
 - **Nested attributes for lines.** `accepts_nested_attributes_for :recipe_ingredients, allow_destroy: true` handles create, update and delete of lines in one transaction and runs the line validations. Its `{ id?, ingredient_id, quantity, unit, _destroy? }` shape is exactly what the editor form keeps in state, so saving means sending the form as it is. The cost is a Rails-flavoured key name (`recipe_ingredients_attributes`) in the public API.
 
 ## Decisions & trade-offs
